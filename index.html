@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>2048 現代挑戰版</title>
+    <style>
+        :root {
+            --bg-color: #faf8ef;
+            --grid-bg: #bbada0;
+            --cell-empty: #cdc1b4;
+            --text-dark: #776e65;
+            --text-light: #f9f6f2;
+            --primary-btn: #8f7a66;
+            --radius: 6px;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Clear Sans", "Helvetica Neue", Arial, sans-serif; }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-dark);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+            touch-action: none;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 400px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .title {
+            font-size: 60px;
+            font-weight: bold;
+            line-height: 1;
+        }
+
+        .score-container {
+            display: flex;
+            gap: 5px;
+        }
+
+        .score-box {
+            background: #bbada0;
+            padding: 5px 15px;
+            border-radius: var(--radius);
+            text-align: center;
+            min-width: 60px;
+        }
+
+        .score-label {
+            display: block;
+            text-transform: uppercase;
+            font-weight: bold;
+            font-size: 11px;
+            color: #eee4da;
+        }
+
+        .score-value {
+            display: block;
+            font-size: 20px;
+            font-weight: bold;
+            color: white;
+        }
+
+        .controls {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .btn {
+            background: var(--primary-btn);
+            color: white;
+            padding: 10px 20px;
+            border-radius: var(--radius);
+            font-weight: bold;
+            cursor: pointer;
+            border: none;
+            transition: opacity 0.2s;
+        }
+        .btn:hover { opacity: 0.8; }
+
+        .level-selector {
+            background: #cdc1b4;
+            padding: 5px;
+            border-radius: 20px;
+            display: flex;
+            gap: 5px;
+        }
+        .level-btn {
+            border: none;
+            background: transparent;
+            padding: 5px 12px;
+            border-radius: 15px;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 13px;
+            color: var(--text-dark);
+            transition: 0.3s;
+        }
+        .level-btn.active {
+            background: white;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+
+        /* Game Board */
+        #game-board {
+            position: relative;
+            background: var(--grid-bg);
+            border-radius: var(--radius);
+            width: 100%;
+            aspect-ratio: 1/1;
+            padding: 12px;
+            display: grid;
+            gap: 12px;
+            user-select: none;
+        }
+
+        .grid-cell {
+            background: var(--cell-empty);
+            border-radius: var(--radius);
+            width: 100%;
+            height: 100%;
+        }
+
+        .tile {
+            position: absolute;
+            background: #eee4da;
+            border-radius: var(--radius);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-weight: bold;
+            transition: transform 0.1s ease-in-out, background 0.1s;
+            z-index: 10;
+        }
+
+        .tile-inner {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border-radius: var(--radius);
+            animation: appear 0.2s ease-out;
+        }
+
+        @keyframes appear {
+            0% { transform: scale(0); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        @keyframes merge {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.15); }
+            100% { transform: scale(1); }
+        }
+
+        .merged .tile-inner {
+            animation: merge 0.2s ease-out;
+        }
+
+        /* Tile Colors */
+        .tile-2 { background: #eee4da; color: #776e65; font-size: 35px; }
+        .tile-4 { background: #ede0c8; color: #776e65; font-size: 35px; }
+        .tile-8 { background: #f2b179; color: #f9f6f2; font-size: 35px; }
+        .tile-16 { background: #f59563; color: #f9f6f2; font-size: 30px; }
+        .tile-32 { background: #f67c5f; color: #f9f6f2; font-size: 30px; }
+        .tile-64 { background: #f65e3b; color: #f9f6f2; font-size: 30px; }
+        .tile-128 { background: #edcf72; color: #f9f6f2; font-size: 25px; box-shadow: 0 0 10px rgba(243, 215, 116, 0.4); }
+        .tile-256 { background: #edcc61; color: #f9f6f2; font-size: 25px; box-shadow: 0 0 15px rgba(243, 215, 116, 0.6); }
+        .tile-512 { background: #edc850; color: #f9f6f2; font-size: 25px; }
+        .tile-1024 { background: #edc53f; color: #f9f6f2; font-size: 20px; }
+        .tile-2048 { background: #edc22e; color: #f9f6f2; font-size: 20px; }
+
+        /* Overlays */
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(238, 228, 218, 0.73);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            border-radius: var(--radius);
+            text-align: center;
+        }
+        .overlay h2 { font-size: 45px; color: #776e65; margin-bottom: 20px; }
+        .overlay p { font-size: 18px; margin-bottom: 20px; }
+
+        @media (max-width: 450px) {
+            .container { padding: 10px; }
+            .title { font-size: 40px; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <div class="title">2048</div>
+        <div class="score-container">
+            <div class="score-box">
+                <span class="score-label">Score</span>
+                <span id="score" class="score-value">0</span>
+            </div>
+            <div class="score-box">
+                <span class="score-label">Best</span>
+                <span id="best-score" class="score-value">0</span>
+            </div>
+        </div>
+    </header>
+
+    <div class="controls">
+        <div class="level-selector">
+            <button class="level-btn" onclick="game.changeSize(3)">3x3</button>
+            <button class="level-btn active" onclick="game.changeSize(4)">4x4</button>
+            <button class="level-btn" onclick="game.changeSize(5)">5x5</button>
+        </div>
+        <button class="btn" onclick="game.reset()">New Game</button>
+    </div>
+
+    <div id="game-board">
+        <!-- Cells and Tiles generated here -->
+        <div class="overlay" id="game-over">
+            <h2>Game Over!</h2>
+            <p>Better luck next time.</p>
+            <button class="btn" onclick="game.reset()">Try Again</button>
+        </div>
+        <div class="overlay" id="game-win">
+            <h2>You Win!</h2>
+            <p>Amazing work!</p>
+            <button class="btn" onclick="game.reset()">Play Again</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    class Game2048 {
+        constructor() {
+            this.boardSize = 4;
+            this.grid = [];
+            this.score = 0;
+            this.bestScore = parseInt(localStorage.getItem('2048-best') || '0');
+            this.boardEl = document.getElementById('game-board');
+            this.scoreEl = document.getElementById('score');
+            this.bestScoreEl = document.getElementById('best-score');
+            this.isWon = false;
+            this.isGameOver = false;
+
+            this.bestScoreEl.innerText = this.bestScore;
+            this.init();
+            this.setupListeners();
+        }
+
+        init() {
+            this.grid = Array(this.boardSize).fill().map(() => Array(this.boardSize).fill(null));
+            this.setupGridUI();
+            this.reset();
+        }
+
+        setupGridUI() {
+            this.boardEl.innerHTML = '';
+            // Add overlays back
+            const gameOver = document.createElement('div');
+            gameOver.className = 'overlay'; gameOver.id = 'game-over';
+            gameOver.innerHTML = '<h2>Game Over!</h2><p>Better luck next time.</p><button class="btn" onclick="game.reset()">Try Again</button>';
+            this.boardEl.appendChild(gameOver);
+
+            const gameWin = document.createElement('div');
+            gameWin.className = 'overlay'; gameWin.id = 'game-win';
+            gameWin.innerHTML = '<h2>You Win!</h2><p>Amazing work!</p><button class="btn" onclick="game.reset()">Play Again</button>';
+            this.boardEl.appendChild(gameWin);
+
+            this.boardEl.style.gridTemplateColumns = `repeat(${this.boardSize}, 1fr)`;
+            this.boardEl.style.gridTemplateRows = `repeat(${this.boardSize}, 1fr)`;
+            
+            for (let i = 0; i < this.boardSize * this.boardSize; i++) {
+                const cell = document.createElement('div');
+                cell.className = 'grid-cell';
+                this.boardEl.appendChild(cell);
+            }
+        }
+
+        reset() {
+            // Remove all existing tiles
+            document.querySelectorAll('.tile').forEach(t => t.remove());
+            this.grid = Array(this.boardSize).fill().map(() => Array(this.boardSize).fill(null));
+            this.score = 0;
+            this.isWon = false;
+            this.isGameOver = false;
+            this.updateScore(0);
+            document.getElementById('game-over').style.display = 'none';
+            document.getElementById('game-win').style.display = 'none';
+            
+            this.addRandomTile();
+            this.addRandomTile();
+        }
+
+        changeSize(size) {
+            this.boardSize = size;
+            document.querySelectorAll('.level-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.innerText.includes(size));
+            });
+            this.setupGridUI();
+            this.reset();
+        }
+
+        addRandomTile() {
+            const emptyCells = [];
+            for (let r = 0; r < this.boardSize; r++) {
+                for (let c = 0; c < this.boardSize; c++) {
+                    if (!this.grid[r][c]) emptyCells.push({r, c});
+                }
+            }
+            if (emptyCells.length > 0) {
+                const {r, c} = emptyCells[Math.floor(Math.random() * emptyCells.length)];
+                const val = Math.random() < 0.9 ? 2 : 4;
+                this.createTileUI(r, c, val);
+            }
+        }
+
+        createTileUI(r, c, val) {
+            const tile = document.createElement('div');
+            tile.className = `tile tile-${val}`;
+            tile.innerHTML = `<div class="tile-inner">${val}</div>`;
+            this.grid[r][c] = { val, element: tile };
+            this.boardEl.appendChild(tile);
+            this.positionTile(tile, r, c);
+        }
+
+        positionTile(tile, r, c) {
+            const gap = 12;
+            const size = (this.boardEl.offsetWidth - (this.boardSize + 1) * gap) / this.boardSize;
+            const x = gap + c * (size + gap);
+            const y = gap + r * (size + gap);
+            tile.style.width = `${size}px`;
+            tile.style.height = `${size}px`;
+            tile.style.transform = `translate(${x}px, ${y}px)`;
+        }
+
+        updateScore(points) {
+            this.score += points;
+            this.scoreEl.innerText = this.score;
+            if (this.score > this.bestScore) {
+                this.bestScore = this.score;
+                this.bestScoreEl.innerText = this.bestScore;
+                localStorage.setItem('2048-best', this.bestScore);
+            }
+        }
+
+        move(direction) {
+            if (this.isGameOver) return;
+            
+            let moved = false;
+            const rotated = direction === 'up' || direction === 'down';
+            const reverse = direction === 'right' || direction === 'down';
+            
+            for (let i = 0; i < this.boardSize; i++) {
+                let line = [];
+                for (let j = 0; j < this.boardSize; j++) {
+                    const r = rotated ? j : i;
+                    const c = rotated ? i : j;
+                    line.push(this.grid[r][c]);
+                }
+                
+                if (reverse) line.reverse();
+                
+                const { newLine, points, lineMoved } = this.slide(line);
+                if (lineMoved) moved = true;
+                if (points > 0) this.updateScore(points);
+                
+                if (reverse) newLine.reverse();
+                
+                for (let j = 0; j < this.boardSize; j++) {
+                    const r = rotated ? j : i;
+                    const c = rotated ? i : j;
+                    this.grid[r][c] = newLine[j];
+                    if (this.grid[r][c]) {
+                        this.positionTile(this.grid[r][c].element, r, c);
+                    }
+                }
+            }
+
+            if (moved) {
+                setTimeout(() => {
+                    this.addRandomTile();
+                    this.checkGameState();
+                }, 100);
+            }
+        }
+
+        slide(line) {
+            let points = 0;
+            let lineMoved = false;
+            
+            // Filter non-null
+            let tiles = line.filter(t => t !== null);
+            let newLine = [];
+            
+            for (let i = 0; i < tiles.length; i++) {
+                if (i < tiles.length - 1 && tiles[i].val === tiles[i+1].val) {
+                    const newVal = tiles[i].val * 2;
+                    points += newVal;
+                    lineMoved = true;
+                    
+                    // Handle UI for merge
+                    const mergedTile = tiles[i];
+                    const consumedTile = tiles[i+1];
+                    
+                    // Briefly keep both for animation then remove consumed
+                    consumedTile.element.style.zIndex = "5";
+                    setTimeout(() => consumedTile.element.remove(), 100);
+                    
+                    mergedTile.val = newVal;
+                    mergedTile.element.className = `tile tile-${newVal} merged`;
+                    mergedTile.element.innerHTML = `<div class="tile-inner">${newVal}</div>`;
+                    
+                    newLine.push(mergedTile);
+                    i++; // skip next
+                    if (newVal === 2048) this.isWon = true;
+                } else {
+                    newLine.push(tiles[i]);
+                }
+            }
+            
+            while (newLine.length < this.boardSize) newLine.push(null);
+            
+            // Check if actual positions changed
+            for (let i = 0; i < this.boardSize; i++) {
+                if (line[i] !== newLine[i]) lineMoved = true;
+            }
+
+            return { newLine, points, lineMoved };
+        }
+
+        checkGameState() {
+            if (this.isWon && !document.getElementById('game-win').style.display) {
+                document.getElementById('game-win').style.display = 'flex';
+            }
+
+            // Check if any move is possible
+            let movesPossible = false;
+            for (let r = 0; r < this.boardSize; r++) {
+                for (let c = 0; c < this.boardSize; c++) {
+                    if (!this.grid[r][c]) { movesPossible = true; break; }
+                    if (r < this.boardSize - 1 && this.grid[r][c].val === this.grid[r+1][c].val) { movesPossible = true; break; }
+                    if (c < this.boardSize - 1 && this.grid[r][c].val === this.grid[r][c+1].val) { movesPossible = true; break; }
+                }
+            }
+
+            if (!movesPossible) {
+                this.isGameOver = true;
+                document.getElementById('game-over').style.display = 'flex';
+            }
+        }
+
+        setupListeners() {
+            window.addEventListener('keydown', (e) => {
+                if (e.key === 'ArrowUp') this.move('up');
+                if (e.key === 'ArrowDown') this.move('down');
+                if (e.key === 'ArrowLeft') this.move('left');
+                if (e.key === 'ArrowRight') this.move('right');
+            });
+
+            // Touch support
+            let startX, startY;
+            window.addEventListener('touchstart', e => {
+                startX = e.touches[0].clientX;
+                startY = e.touches[0].clientY;
+            });
+
+            window.addEventListener('touchend', e => {
+                if (!startX || !startY) return;
+                const diffX = e.changedTouches[0].clientX - startX;
+                const diffY = e.changedTouches[0].clientY - startY;
+                
+                if (Math.max(Math.abs(diffX), Math.abs(diffY)) > 30) {
+                    if (Math.abs(diffX) > Math.abs(diffY)) {
+                        this.move(diffX > 0 ? 'right' : 'left');
+                    } else {
+                        this.move(diffY > 0 ? 'down' : 'up');
+                    }
+                }
+                startX = startY = null;
+            });
+
+            window.addEventListener('resize', () => {
+                for (let r = 0; r < this.boardSize; r++) {
+                    for (let c = 0; c < this.boardSize; c++) {
+                        if (this.grid[r][c]) this.positionTile(this.grid[r][c].element, r, c);
+                    }
+                }
+            });
+        }
+    }
+
+    const game = new Game2048();
+</script>
+
+</body>
+</html>
